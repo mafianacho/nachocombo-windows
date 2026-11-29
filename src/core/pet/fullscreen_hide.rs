@@ -117,8 +117,8 @@ fn program_stem(exe: &str) -> String {
     lower.strip_suffix(".exe").map(str::to_string).unwrap_or(lower)
 }
 
-/// The id a browser or player gives its media session holds the program's name ("Chrome", "MSEdge", "Spotify.exe",
-/// "Chrome.<user hash>"), except Firefox, which names itself by a 16 digit install hash.
+/// The id a browser or player gives its media session holds the program's name ("msedge.exe" as measured for Edge,
+/// "Chrome", "Spotify.exe", "Chrome.<user hash>"), except Firefox, which names itself by a 16 digit install hash.
 fn source_belongs_to(source_app_id: &str, exe: &str) -> bool {
     let (id, stem) = (source_app_id.trim().to_lowercase(), program_stem(exe));
     if id.is_empty() || stem.is_empty() { return false; }
@@ -302,6 +302,7 @@ mod tests {
         let cases = [
             ("chrome.exe", "Chrome", true),
             ("chrome.exe", "Chrome.5EOPFQ6Z3SN4DQ2SNWXZ5G6U6A", true), // a per-user Chrome install
+            ("msedge.exe", "msedge.exe", true), // measured: Windows 10 19045 + Edge, YouTube playing full screen
             ("msedge.exe", "MSEdge", true),
             ("brave.exe", "Brave", true),
             ("vivaldi.exe", "Vivaldi", true),
