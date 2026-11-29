@@ -8,9 +8,9 @@ pub mod hide_timing {
     /// The pet hides when the condition has held this long (a window passing through full screen does not count).
     pub const HIDE_AFTER: f64 = 1.0;
     /// The pet comes back when the condition has been gone this long (a track change or a stall does not count).
-    pub const SHOW_AFTER: f64 = 1.5;
+    pub const SHOW_AFTER: f64 = 1.0;
     /// While a full-screen app is in front, Windows is asked whether media plays this often. Not otherwise.
-    pub const MEDIA_CHECK_EVERY: f64 = 2.0;
+    pub const MEDIA_CHECK_EVERY: f64 = 1.0;
     /// How often the shell calls `PetFullScreenHide::tick`, in milliseconds.
     pub const TICK_MS: u32 = 500;
 }
@@ -179,8 +179,8 @@ mod tests {
         assert!(step(&mut h, HIDE_AFTER, true, true, false));
         let paused = 10.0;
         assert!(step(&mut h, paused, true, false, false), "paused: still hidden at first");
-        assert!(step(&mut h, paused + SHOW_AFTER - 0.01, true, false, false), "1.49 s");
-        assert!(!step(&mut h, paused + SHOW_AFTER, true, false, false), "1.5 s");
+        assert!(step(&mut h, paused + SHOW_AFTER - 0.01, true, false, false), "0.99 s");
+        assert!(!step(&mut h, paused + SHOW_AFTER, true, false, false), "1.0 s");
         assert!(!step(&mut h, paused + 30.0, true, false, false), "and stays shown");
     }
 
@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_is_asked_only_while_full_screen_and_every_two_seconds() {
+    fn windows_is_asked_only_while_full_screen_and_every_second() {
         let mut h = PetFullScreenHide::new();
         for i in 0..100 { assert!(!h.tick(i as f64 * 0.5, false, false).check_media, "not full screen: nothing is asked ({i})"); }
         let mut asked = vec![];
@@ -243,7 +243,8 @@ mod tests {
             let now = 100.0 + i as f64 * 0.5;
             if h.tick(now, true, false).check_media { asked.push(now); }
         }
-        assert_eq!(asked, vec![100.0, 102.0, 104.0, 106.0, 108.0, 110.0], "at once, then every {MEDIA_CHECK_EVERY} s");
+        let want: Vec<f64> = (0..12).map(|i| 100.0 + i as f64 * MEDIA_CHECK_EVERY).collect();
+        assert_eq!(asked, want, "at once, then every {MEDIA_CHECK_EVERY} s");
         assert!(!h.tick(112.0, false, false).check_media, "full screen ended");
         assert!(h.tick(112.5, true, false).check_media, "a new full screen app is asked at once");
     }

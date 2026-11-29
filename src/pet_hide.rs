@@ -5,7 +5,7 @@
 //! * Media is read from the system's media session list (`GlobalSystemMediaTransportControlsSessionManager`, the list
 //!   the volume flyout shows). Browsers, players and store apps put their video there and move it to "paused" when the
 //!   video stops. No permission, no install, no registry write and no prompt: any desktop app may read the list.
-//! * It is asked only while a full-screen app is in front (about every two seconds), on a short-lived worker thread: a
+//! * It is asked only while a full-screen app is in front (about every second), on a short-lived worker thread: a
 //!   slow answer never blocks the UI thread.
 //! * Hiding is `SW_HIDE` on the pet, the chat bubble and the selection bar; showing is `SW_SHOWNOACTIVATE` on the same
 //!   windows. Nothing is destroyed, moved, saved or disconnected: the chat keeps its text, its scroll position and its
