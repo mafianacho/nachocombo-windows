@@ -304,15 +304,15 @@ pub fn hide() { if let Some(f) = st().flow.clone() { f.dismiss(); } }
 
 // ---------- reading ----------
 
-struct ComGuard(bool);
+pub(crate) struct ComGuard(bool);
 impl ComGuard {
-    fn init() -> Self { ComGuard(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() }) }
+    pub(crate) fn init() -> Self { ComGuard(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() }) }
 }
 impl Drop for ComGuard {
     fn drop(&mut self) { if self.0 { unsafe { CoUninitialize(); } } }
 }
 
-fn exe_of(pid: u32) -> Option<String> {
+pub(crate) fn exe_of(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
@@ -653,6 +653,9 @@ fn action_glyph(a: PetSelectionAction) -> u32 {
     }
 }
 
+/// The bar's window, while there is one.
+pub fn bar_hwnd() -> Option<isize> { st().bar }
+
 fn close_bar() {
     let s = st();
     s.bar_mode = None;
@@ -710,7 +713,8 @@ fn show_bar(ask: bool) {
         let r = (rad::SELECT_BAR * scale) as i32 * 2;
         let region = CreateRoundRectRgn(0, 0, pw as i32 + 1, ph as i32 + 1, r, r);
         SetWindowRgn(hwnd, Some(region), true);
-        if ask { win.show(); } else { let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); }
+        // The pet is stepping aside (a full-screen video plays): the bar waits, hidden, and comes back with the pet.
+        if crate::pet_hide::is_hidden() { crate::pet_hide::keep_hidden(hwnd.0 as isize); } else if ask { win.show(); } else { let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); }
     }
     s.bar = Some(hwnd.0 as isize);
     s.bar_mode = Some(ask);

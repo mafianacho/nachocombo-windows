@@ -31,6 +31,8 @@ pub fn invalidate() { if let Some(h) = hwnd() { unsafe { let _ = InvalidateRect(
 pub fn close() { if let Some(h) = hwnd() { unsafe { let _ = DestroyWindow(h); } } app().pet.chat.hwnd = None; }
 
 pub fn open() {
+    // The chat is opened on purpose: the pet and everything of it come back at once, even behind a full-screen video.
+    crate::pet_hide::reveal();
     if let Some(h) = hwnd() {
         follow();
         unsafe { let _ = ShowWindow(h, SW_SHOW); let _ = SetForegroundWindow(h); }
