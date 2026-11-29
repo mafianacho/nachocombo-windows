@@ -75,6 +75,8 @@ pub enum Event {
     /// A read of the selection finished.
     SelRead { generation: u64, result: Option<Box<crate::pet_selection::ReadOk>> },
     SelChanged,
+    /// What the media session list said about the full-screen app (NACHO-1961, `pet_hide`).
+    Media(Box<crate::pet_hide::MediaReading>),
 }
 
 static QUEUE: Mutex<Vec<Event>> = Mutex::new(Vec::new());
@@ -131,7 +133,9 @@ pub struct PetUi {
     pet: Option<PetWin>,
     motion: PetMotion,
     gesture: PetHoldGesture,
-    gate: PetAnimationGate,
+    pub gate: PetAnimationGate,
+    /// Steps aside while a full-screen app plays media.
+    pub hide: crate::pet_hide::HideShell,
     recorder: Option<Recorder>,
     /// The session holds the executor weakly: it lives here.
     executor: Option<Arc<dyn PetCommandExecuting>>,
@@ -166,6 +170,9 @@ pub fn status_text() -> String {
 }
 
 fn now_secs() -> f64 { clock::now() }
+
+/// Seconds on a steady clock (the wall clock jumps; the hide delays must not).
+pub fn mono_secs() -> f64 { now_ms() / 1000.0 }
 
 fn now_ms() -> f64 {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -252,6 +259,7 @@ pub fn start() -> std::result::Result<(), String> {
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetTimer(Some(hwnd), T_SLOW, 5000, None);
     }
+    crate::pet_hide::start(hwnd);
     refresh_face();
     start_art();
     crate::pet_selection::start();
@@ -322,6 +330,7 @@ pub fn on_message() {
             Event::SelWatch(e) => crate::pet_selection::on_watch(e),
             Event::SelRead { generation, result } => crate::pet_selection::on_read(generation, result),
             Event::SelChanged => crate::pet_selection::on_changed(),
+            Event::Media(reading) => crate::pet_hide::on_media(reading),
         }
     }
 }
@@ -542,12 +551,18 @@ fn draw_art(c: &Canvas, name: &str, r: Rect, opacity: f32) {
     c.image(&key, || pet_art::image(name).map(|p| (*p).clone()), r, opacity);
 }
 
+/// The user is touching the pet: a drag, a hold to talk, a recording.
+pub fn interacting() -> bool {
+    let p = &app().pet;
+    p.gesture.phase() != crate::core::pet::voice::HoldPhase::Idle || p.recorder.is_some()
+}
+
 /// Runs the frame timer while the pet moves; stops it when nothing does (a still pet costs nothing).
-fn request_frames() {
+pub fn request_frames() {
     let p = &mut app().pet;
     let Some(win) = p.pet.as_mut() else { return };
     let t = now_ms();
-    p.gate.interacting = p.gesture.phase() != crate::core::pet::voice::HoldPhase::Idle || p.recorder.is_some();
+    p.gate.interacting = interacting();
     let want = p.gate.needs_frames(&p.motion, t);
     if want && !win.timer_on {
         let busy = p.motion.face() != PetFace::Idle && p.motion.face() != PetFace::Sleeping && p.motion.face() != PetFace::Tired;
@@ -563,8 +578,9 @@ fn request_frames() {
 
 fn render_pet_if_visible() { if app().pet.gate.allows_motion() || app().pet.pet.as_ref().is_some_and(|w| w.surface.is_none()) { render_pet(); } }
 
-/// Another program covers the whole monitor the pet is on: no frames are drawn for it.
-fn full_screen_app_in_front() -> bool {
+/// Another program covers the whole monitor the pet is on: no frames are drawn for it (and with media playing, the pet
+/// steps aside, see `pet_hide`). A window on another monitor does not count.
+pub fn full_screen_app_in_front() -> bool {
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() { return false; }
@@ -665,12 +681,12 @@ unsafe extern "system" fn pet_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                     if a.pet.gate.allows_motion() { render_pet(); }
                 }
                 T_SLOW => {
-                    a.pet.gate.full_screen_app_in_front = full_screen_app_in_front();
                     if let Some(b) = a.pet.browser.clone() { if b.expire() { /* the session was told */ } }
                     refresh_face();
                 }
                 T_FLASH => { let _ = KillTimer(Some(hwnd), T_FLASH); invalidate_chat(); }
                 crate::pet_selection::T_SELECT => crate::pet_selection::on_timer(),
+                crate::pet_hide::T_HIDE => crate::pet_hide::on_timer(),
                 _ => {}
             }
             LRESULT(0)
@@ -1089,5 +1105,5 @@ pub fn diagnostics() -> serde_json::Value {
     let p = &app().pet;
     // Phases and counts only: never text, tokens or addresses of a login.
     serde_json::json!({ "started": p.started, "auth": format!("{:?}", p.state.auth).split('(').next(), "chat": format!("{:?}", p.state.chat.phase).split(' ').next(),
-        "turns": p.state.chat.turns.len(), "chatOpen": p.chat.hwnd.is_some(), "recording": p.recorder.is_some(), "selection": crate::pet_selection::diagnostics(), "waitingForLogin": p.browser.as_ref().is_some_and(|b| b.is_waiting()) })
+        "turns": p.state.chat.turns.len(), "chatOpen": p.chat.hwnd.is_some(), "recording": p.recorder.is_some(), "selection": crate::pet_selection::diagnostics(), "hide": crate::pet_hide::diagnostics(), "waitingForLogin": p.browser.as_ref().is_some_and(|b| b.is_waiting()) })
 }
