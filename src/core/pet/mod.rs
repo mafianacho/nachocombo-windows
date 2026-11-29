@@ -22,6 +22,7 @@ pub mod desktop_runner;
 pub mod dictation;
 pub mod face;
 pub mod frames;
+pub mod fullscreen_hide;
 pub mod gadget_tools;
 pub mod http;
 pub mod json;
